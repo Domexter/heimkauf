@@ -1,6 +1,6 @@
 // Replaces the server: the phone talks to Transitous and Overpass directly.
 import { makeIsOpen } from '../hours.js';
-import { findOptions } from '../public/planner.js';
+import { findOptions, goHome } from '../public/planner.js';
 import { AppError, toStore } from '../store-format.js';
 import { geocode, plan } from '../transit.js';
 
@@ -27,6 +27,7 @@ async function storesNear(points) {
 }
 
 export const api = {
+  journeys: q => goHome({ ...q, plan }),
   geocode: ({ text }) => geocode(text),
   options: q => findOptions({
     ...q, plan, isOpen: makeIsOpen(q.home.state),

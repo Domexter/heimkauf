@@ -46,6 +46,15 @@ const step = (l, to = l.to, end = l.end) => ({
   from: l.from.name, to: to.name, start: l.start, end,
 });
 
+// Done shopping: the best journeys home from the shop, soonest arrival first.
+export async function goHome({ from, home, depart, plan }) {
+  const list = (await plan(from, home, depart)).sort((a, b) => a.end - b.end || b.start - a.start);
+  // Skip any journey that leaves no later and arrives no earlier than one already kept
+  const kept = [];
+  for (const j of list) if (!kept.some(k => k.start >= j.start)) kept.push(j);
+  return kept.slice(0, 4).map(j => ({ start: j.start, end: j.end, steps: j.legs.map(l => step(l)) }));
+}
+
 export async function findOptions({ origin, home, depart, shopMin, stores, plan, isOpen, limit = 5 }) {
   const base = earliest(await plan(origin, home, depart));
   if (!base) return { baseline: null, options: [], closed: 0 };

@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { makeIsOpen } from './hours.js';
-import { findOptions } from './public/planner.js';
+import { findOptions, goHome } from './public/planner.js';
 import { loadStores } from './stores.js';
 import { AppError, geocode, plan } from './transit.js';
 
@@ -34,6 +34,11 @@ async function api(req, url) {
   if (url.pathname === '/api/geocode') {
     const text = String(b.text ?? '').trim().slice(0, 120);
     return text.length < 3 ? [] : geocode(text);
+  }
+  if (url.pathname === '/api/journeys') {
+    const depart = Number(b.depart);
+    if (!Number.isFinite(depart)) throw new AppError('input', 400);
+    return goHome({ from: place(b.from), home: place(b.home), depart, plan });
   }
   if (url.pathname === '/api/options') {
     const origin = place(b.origin), home = place(b.home);

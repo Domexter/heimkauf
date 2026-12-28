@@ -80,13 +80,16 @@ h3{font-size:18px;margin:0 0 10px}
 .opts b{font-size:18px}.opts small{font-size:15px;color:var(--soft)}.opts .r{text-align:right;font-variant-numeric:tabular-nums}
 .straight{margin-top:18px}
 a{color:var(--line)}
+.done{display:block;width:100%;max-width:420px;min-height:56px;margin-top:18px;padding:8px 18px;border:0;border-radius:4px;background:var(--shop);color:var(--bg);font-weight:700;font-size:19px}
+.done:disabled{opacity:.65}.warn{color:var(--shop);margin-top:10px}
+.back{background:none;border:0;text-decoration:underline;padding:12px 0;min-height:44px}
 footer{margin-top:auto;padding-top:34px;font-size:14px;color:var(--soft)}
 </style>
 <main><p class="note" id="mode" role="status" hidden></p><div id="out" aria-live="polite"></div>
 <footer><span data-t="credit"></span> <a href="https://transitous.org/sources/">Transitous</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></footer></main>
 </div>
 <script type="module">
-import { findOptions, MIN } from './planner.js';
+import { findOptions, goHome, MIN } from './planner.js';
 import * as demo from './demo.js';
 
 const T = {
@@ -97,6 +100,7 @@ const T = {
   trip:'Your trip', all:'Compare shops', detour:d=>d?`${d} min detour`:'no detour', homeAt:e=>`home ${e}`, straight:e=>`Without shopping you would be home at ${e}.`,
   walk:(m,to)=>`Walk ${m} min to ${to}`, to:'towards', off:s=>`Get off at ${s}`, shop:m=>`Shop for ${m} min`, atHome:'Home', unknown:'Opening hours unknown, check first', map:'Show on map', walkFrom:m=>`${m} min walk from`,
   none:'No shop fits this trip', closed:n=>`${n} on the way would be closed when you get there.`, noneText:'There is no matching discounter within walking distance of your stops.', noRoute:'No connection found', noRouteText:'Try another time or address.',
+  done:'Done shopping, take me home', again:'Check again', back:'Back to the plan', later:'Connections home', now:s=>`Leave ${s} now.`, leaveAt:(s,x)=>`Leave ${s} at ${x}.`, early:m=>` You are ${m} min ahead of the plan.`, noHome:'No connection home found right now. Try again in a few minutes.', foot:'on foot',
   err:{ limit:'Today’s limit for timetable requests is used up. Try again tomorrow.', upstream:'The timetable service is not answering. Try again in a minute.', stores:'The store search is not answering. Try again in a minute.', place:'That address was not found in Germany. Pick one from the list.', geo:'Your location is not available. Type an address instead.', x:'That did not work. Check your entries and try again.' }, credit:'Data:' },
  de: { from:'Start', home:'Zuhause', depart:'Abfahrt ab', shopTime:'Einkauf, Min.', brands:'Meine Märkte', go:'Halt finden', locate:'Meinen Standort nutzen', other:'English',
   demo:'Demo: Musterstadt, Märkte und Fahrplan sind erfunden. Echte Adressen gehen, sobald der Server läuft.', busy:'Verbindungen werden geprüft…', first:'Gib ein, wo du bist und wo du wohnst.',
@@ -105,6 +109,7 @@ const T = {
   trip:'Dein Weg', all:'Märkte vergleichen', detour:d=>d?`${d} Min. Umweg`:'kein Umweg', homeAt:e=>`daheim ${e}`, straight:e=>`Ohne Einkauf wärst du um ${e} zuhause.`,
   walk:(m,to)=>`${m} Min. zu Fuß: ${to}`, to:'Richtung', off:s=>`Aussteigen: ${s}`, shop:m=>`${m} Min. einkaufen`, atHome:'Zuhause', unknown:'Öffnungszeiten unbekannt, bitte vorher prüfen', map:'Auf der Karte zeigen', walkFrom:m=>`${m} Min. zu Fuß ab`,
   none:'Kein Markt passt zu diesem Weg', closed:n=>`${n} auf dem Weg wären bei deiner Ankunft geschlossen.`, noneText:'In Laufnähe deiner Haltestellen gibt es keinen passenden Discounter.', noRoute:'Keine Verbindung gefunden', noRouteText:'Versuche eine andere Zeit oder Adresse.',
+  done:'Fertig mit Einkaufen', again:'Neu prüfen', back:'Zurück zum Plan', later:'Verbindungen nach Hause', now:s=>`Geh jetzt bei ${s} los.`, leaveAt:(s,x)=>`Geh um ${x} bei ${s} los.`, early:m=>` Du bist ${m} Min. früher dran als geplant.`, noHome:'Gerade keine Verbindung nach Hause gefunden. Versuche es in ein paar Minuten noch einmal.', foot:'zu Fuß',
   err:{ limit:'Das Tageslimit für Fahrplananfragen ist erreicht. Versuche es morgen wieder.', upstream:'Der Fahrplandienst antwortet nicht. Versuche es gleich noch einmal.', stores:'Die Marktsuche antwortet nicht. Versuche es gleich noch einmal.', place:'Diese Adresse wurde in Deutschland nicht gefunden. Wähle eine aus der Liste.', geo:'Dein Standort ist nicht verfügbar. Gib eine Adresse ein.', x:'Das hat nicht geklappt. Prüfe deine Eingaben.' }, credit:'Daten:' },
 };
 const BRANDS = ['ALDI', 'Lidl', 'Netto', 'NORMA', 'PENNY'];
@@ -133,6 +138,9 @@ const options = q => isDemo
   ? findOptions({ ...q, stores: demo.stores.filter(s => q.brands.includes(s.brand)), plan: demo.plan, isOpen: demo.isOpen })
   : post('options', q);
 
+const homeward = q => isDemo ? goHome({ ...q, plan: demo.plan }) : post('journeys', q);
+const saveTrip = () => { if (!isDemo) try { localStorage.setItem('hk-trip', JSON.stringify({ data: view.data, home: view.home, pick, saved: Date.now() })); } catch { /* optional */ } };
+
 function texts() {
   document.documentElement.lang = lang;
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = t()[e.dataset.t];
@@ -143,7 +151,7 @@ function texts() {
 const heading = o => o.kind === 'home' || o.kind === 'last' ? t().near(o.store.name) : o.kind === 'start' ? t().startNear(o.store.name) : t().lead(o.store.name, o.via);
 
 function trip(steps) {
-  const place = n => n === chosen.home?.name ? t().atHome : n;
+  const place = n => n === view.home?.name ? t().atHome : n;
   const rows = steps.map(s => {
     const [title, detail] = s.type === 'shop' ? [s.to, t().shop(mins(s))]
       : s.type === 'walk' ? [place(s.from), t().walk(mins(s), place(s.to))]
@@ -158,6 +166,7 @@ function trip(steps) {
 
 function draw() {
   const L = t(), out = $('out');
+  if (view.kind === 'home') return drawHome();
   if (view.kind !== 'result') {
     const msg = { first: L.first, busy: L.busy }[view.kind] ?? L.err[view.code] ?? L.err.x;
     out.innerHTML = `<div class="lead"><p>${esc(msg)}</p></div>`;
@@ -170,16 +179,53 @@ function draw() {
     return;
   }
   const o = list[pick], shopMin = Math.round((o.leave - o.arrive) / MIN);
-  out.innerHTML = `<div class="lead"><h2>${esc(heading(o))}</h2><p>${L.sum(clock(o.end), o.detour, shopMin)}</p></div>
+  out.innerHTML = `<div class="lead"><h2>${esc(heading(o))}</h2><p>${L.sum(clock(o.end), o.detour, shopMin)}</p>
+  <button type="button" class="done" data-act="done" ${view.busy ? 'disabled' : ''}>${view.busy ? L.busy : L.done}</button>${view.warn ? `<p class="warn">${esc(view.warn())}</p>` : ''}</div>
   <div class="cols"><section><h3>${L.trip}</h3>${trip(o.steps)}</section>
   <section><h3>${L.all}</h3><ul class="opts">${list.map((x, i) => `<li><button type="button" data-i="${i}" aria-pressed="${i === pick}"><b>${esc(x.store.name)}</b><b class="r">${L.detour(x.detour)}</b><small>${esc(x.store.address || '')}${x.store.address ? '<br>' : ''}${L.walkFrom(x.walk)} ${esc(x.kind === 'home' ? L.atHome : x.via)}${x.hoursKnown ? '' : '<br>' + L.unknown}</small><small class="r">${L.homeAt(clock(x.end))}</small></button></li>`).join('')}</ul>
   <p class="straight">${L.straight(clock(baseline.end))}</p>${isDemo ? '' : `<p><a href="https://www.openstreetmap.org/?mlat=${Number(o.store.lat)}&mlon=${Number(o.store.lon)}#map=17/${Number(o.store.lat)}/${Number(o.store.lon)}">${L.map}</a></p>`}</section></div>`;
 }
+
+function drawHome() {
+  const L = t(), { list, at, now, shop } = view, j = list[at];
+  const early = Math.round((shop.end - j.end) / MIN);
+  const label = x => x.steps.filter(s => s.type === 'ride').map(s => s.name).join(' + ') || L.foot;
+  $('out').innerHTML = `<div class="lead"><h2>${esc(L.homeAt(clock(j.end)).replace(/^./, c => c.toUpperCase()))}</h2>
+  <p>${esc(j.start - now < 1.5 * MIN ? L.now(shop.store.name) : L.leaveAt(shop.store.name, clock(j.start)))}${early > 0 ? L.early(early) : ''}</p>
+  <button type="button" class="done" data-act="done" ${view.busy ? 'disabled' : ''}>${view.busy ? L.busy : L.again}</button>${view.warn ? `<p class="warn">${esc(view.warn())}</p>` : ''}
+  <button type="button" class="back" data-act="back">${L.back}</button></div>
+  <div class="cols"><section><h3>${L.trip}</h3>${trip(j.steps)}</section>
+  <section><h3>${L.later}</h3><ul class="opts">${list.map((x, i) => `<li><button type="button" data-i="${i}" aria-pressed="${i === at}"><b>${esc(label(x))}</b><b class="r">${L.homeAt(clock(x.end))}</b><small>${esc(L.leaveAt(shop.store.name, clock(x.start)))}</small></button></li>`).join('')}</ul></section></div>`;
+}
+
+async function done() {
+  const from = view, id = ++run, shop = from.kind === 'home' ? from.shop : from.data.options[pick];
+  // The demo day is not today, so it pretends you finished 9 minutes early
+  const now = isDemo ? shop.leave - 9 * MIN : Date.now();
+  from.busy = true; from.warn = null; draw();
+  try {
+    const list = await homeward({ from: shop.store, home: from.home, depart: now });
+    if (id !== run) return;
+    if (list.length) view = { kind: 'home', list, at: 0, now, shop, home: from.home, data: from.data };
+    else from.warn = () => t().noHome;
+  } catch (e) {
+    if (id !== run) return;
+    from.warn = () => t().err[e.message] ?? t().err.x;
+  }
+  from.busy = false; draw();
+  if (view.kind === 'home') $('out').scrollIntoView();
+}
+
 $('out').addEventListener('click', e => {
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act === 'done') return done();
+  if (act === 'back') { run++; view = { kind: 'result', data: view.data, home: view.home }; return draw(); }
   const b = e.target.closest('[data-i]');
   if (!b) return;
-  pick = Number(b.dataset.i); draw();
-  $('out').querySelector(`[data-i="${pick}"]`).focus({ preventScroll: true });
+  const n = Number(b.dataset.i);
+  if (view.kind === 'home') view.at = n; else { pick = n; saveTrip(); }
+  draw();
+  $('out').querySelector(`[data-i="${n}"]`).focus({ preventScroll: true });
 });
 
 async function submit() {
@@ -196,7 +242,7 @@ async function submit() {
     const depart = $('depart').value ? new Date($('depart').value).getTime() : Date.now();
     const data = await options({ ...chosen, depart, shopMin: Number($('shop').value), brands: brands() });
     if (id !== run) return;
-    save(); pick = 0; view = { kind: 'result', data };
+    save(); pick = 0; view = { kind: 'result', data, home: chosen.home }; saveTrip();
   } catch (e) {
     if (id !== run) return;
     view = { kind: 'error', code: e.message };
@@ -257,6 +303,9 @@ const start = new Date();
 if (isDemo) { start.setHours(17, 10); start.setDate(start.getDate() + 1); if (start.getDay() === 0) start.setDate(start.getDate() + 1); }
 $('depart').value = local(start);
 $('mode').hidden = !isDemo; $('locate').hidden = isDemo || !navigator.geolocation;
+// Reopened during the trip: show the plan again, so the button is still there after shopping
+const kept = isDemo ? null : load('hk-trip');
+if (kept?.data?.baseline && kept.home && Date.now() - kept.saved < 8 * 60 * MIN) { pick = kept.pick; view = { kind: 'result', data: kept.data, home: kept.home }; }
 texts(); draw();
 if (isDemo) submit();
 </script></body></html>

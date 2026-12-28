@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeIsOpen } from '../hours.js';
 import * as demo from '../public/demo.js';
-import { findOptions, MIN } from '../public/planner.js';
+import { findOptions, goHome, MIN } from '../public/planner.js';
 import { toStore } from '../store-format.js';
 import { normalise } from '../transit.js';
 
@@ -32,6 +32,15 @@ test('Sunday: nothing is offered', async () => {
   const r = await run('2026-12-27T17:00:00+01:00');
   assert.equal(r.options.length, 0);
   assert.ok(r.closed > 0);
+});
+test('done early: a later departure is listed only if it arrives later', async () => {
+  const depart = Date.parse('2026-12-29T17:35:00+01:00');
+  const list = await goHome({ from: demo.stores[2], home, depart, plan: demo.plan });
+  assert.ok(list.length >= 1);
+  assert.ok(list[0].start >= depart);
+  const all = await demo.plan(demo.stores[2], home, depart);
+  assert.equal(list[0].end, Math.min(...all.map(j => j.end)));
+  list.reduce((a, b) => (assert.ok(b.end > a.end && b.start > a.start), b));
 });
 test('no journey found', async () => assert.equal((await run('2026-12-29T17:00:00+01:00', { plan: async () => [] })).baseline, null));
 

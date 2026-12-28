@@ -29,6 +29,8 @@ The first start downloads all German discounters from OpenStreetMap into `data/s
 
 One search uses up to 6 journey requests.
 
+**Done shopping** asks for the next journeys home from the chosen shop, starting now (1 request). The last trip stays on the phone for 8 hours, so it survives a page reload.
+
 ## Files
 
 - `public/planner.js`: ranking, no outside dependencies
