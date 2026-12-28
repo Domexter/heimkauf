@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Heimkauf</title>
+<meta name="claude:search" content="Heimkauf is a journey planner for buses and trains in Germany that also picks a discounter on the way home. A person enters start, home, departure time and shopping time, and sees which shop gets them home soonest, drawn as a transit line diagram. Bright yellow and blue signage look. Also: route planner, supermarket finder, ÖPNV shopping stop.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Barlow;font-weight:500;src:url(fonts/500.woff2);font-display:swap}
+@font-face{font-family:Barlow;font-weight:700;src:url(fonts/700.woff2);font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15171c);--ink:light-dark(#14161a,#f3f3ef);--soft:light-dark(#5a5e66,#a9aeb8);--rule:light-dark(#d9dbdf,#363a43);--line:light-dark(#0b4aa8,#6ea4ff);--shop:light-dark(#cf1f2e,#ff6b74);--sun:#ffd400;--tint:light-dark(#fff6c2,#2d2a17)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.45 Barlow,"DIN Alternate",Arial,sans-serif;overflow-x:clip}
+h1,h2,p,ol,ul{margin:0;padding:0}ol,ul{list-style:none}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--line);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.app{display:grid;min-height:100vh}
+@media(min-width:880px){.app{grid-template-columns:minmax(320px,400px) minmax(0,1fr)}}
+</style></head><body><div class="app">
+<style>
+.panel{background:var(--sun);color:#14161a;color-scheme:light;padding:22px max(20px,3vw) 28px}
+.panel :focus-visible{outline-color:#0b4aa8}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+h1{font-size:34px;line-height:1.05}
+.top button{background:none;border:0;text-decoration:underline;min-height:44px;padding:10px 0 10px 14px}
+form{display:grid;gap:14px}
+label,legend{display:block;font-weight:700;font-size:15px;margin-bottom:4px;padding:0}
+.f{position:relative}
+.f input,.f select{width:100%;height:48px;padding:0 12px;border:2px solid #14161a;border-radius:4px;background:#fff}
+.two{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:12px}
+.list{position:absolute;z-index:5;inset:100% 0 auto;background:#fff;border:2px solid #14161a;border-top:0;max-height:290px;overflow:auto}
+.list li{padding:11px 12px;cursor:pointer}.list li[aria-selected=true],.list li:hover{background:#0b4aa8;color:#fff}
+.text{background:none;border:0;text-decoration:underline;padding:8px 0;font-size:15px}
+fieldset{border:0;margin:0;padding:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{margin:0;font-size:16px;position:relative}
+.chips input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.chips span{display:flex;align-items:center;height:44px;padding:0 13px;border:2px solid #14161a;border-radius:4px;color:#14161a}
+.chips input:checked+span{background:#14161a;color:#fff}
+.chips input:focus-visible+span{outline:3px solid #0b4aa8;outline-offset:2px}
+.go{height:54px;border:0;border-radius:4px;background:#0b4aa8;color:#fff;font-weight:700;font-size:19px}
+.go:disabled{opacity:.65}
+</style>
+<section class="panel">
+<div class="top"><h1>Heimkauf</h1><button type="button" id="lang"></button></div>
+<form id="form" autocomplete="off">
+ <div class="f"><label for="origin" data-t="from"></label><input id="origin" role="combobox" aria-expanded="false" aria-controls="origin-list" aria-autocomplete="list"><ul class="list" id="origin-list" role="listbox" hidden></ul>
+ <button type="button" class="text" id="locate" data-t="locate" hidden></button></div>
+ <div class="f"><label for="home" data-t="home"></label><input id="home" role="combobox" aria-expanded="false" aria-controls="home-list" aria-autocomplete="list"><ul class="list" id="home-list" role="listbox" hidden></ul></div>
+ <div class="two"><div class="f"><label for="depart" data-t="depart"></label><input id="depart" type="datetime-local"></div>
+ <div class="f"><label for="shop" data-t="shopTime"></label><select id="shop"><option>10</option><option>15</option><option selected>20</option><option>30</option><option>45</option></select></div></div>
+ <fieldset><legend data-t="brands"></legend><div class="chips" id="brands"></div></fieldset>
+ <button class="go" id="go" data-t="go"></button>
+</form></section>
+<style>
+main{padding:26px max(20px,4vw) 40px;display:flex;flex-direction:column}
+.note{color:var(--soft);font-size:15px;margin-bottom:18px}
+#out{max-width:900px}
+.lead h2{font-size:clamp(32px,4.6vw,48px);line-height:1.05;margin-bottom:8px}
+.lead p{font-size:19px;max-width:60ch}
+.cols{display:grid;gap:32px;margin-top:26px}
+@media(min-width:1080px){.cols{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}}
+h3{font-size:18px;margin:0 0 10px}
+.trip li{display:grid;grid-template-columns:52px 24px minmax(0,1fr);gap:0 12px}
+.trip time{font-weight:700;font-variant-numeric:tabular-nums}
+.trip .rail{position:relative}
+.rail::before{content:"";position:absolute;left:8px;top:12px;bottom:-12px;width:8px;background:var(--line)}
+.walk .rail::before{background:repeating-linear-gradient(var(--soft) 0 5px,transparent 5px 11px);left:10px;width:4px}
+.shop .rail::before{background:var(--shop)}
+.end .rail::before{display:none}
+.rail::after{content:"";position:absolute;left:3px;top:4px;width:18px;height:18px;border-radius:50%;background:var(--bg);border:4px solid var(--ink)}
+.shop .rail::after{border-color:var(--shop);background:var(--shop)}
+.trip b{display:block}.trip .d{color:var(--soft);display:block;padding-bottom:18px}
+.shop b,.shop .d{color:var(--shop)}.shop b{font-size:22px;line-height:1.2}
+.badge{background:var(--line);color:var(--bg);font-weight:700;padding:1px 7px;border-radius:3px}
+.opts button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--rule);padding:12px 10px;min-height:64px}
+.opts li:last-child button{border-bottom:1px solid var(--rule)}
+.opts button:hover,.opts button[aria-pressed=true]{background:var(--tint)}
+.opts b{font-size:18px}.opts small{font-size:15px;color:var(--soft)}.opts .r{text-align:right;font-variant-numeric:tabular-nums}
+.straight{margin-top:18px}
+a{color:var(--line)}
+footer{margin-top:auto;padding-top:34px;font-size:14px;color:var(--soft)}
+</style>
+<main><p class="note" id="mode" role="status" hidden></p><div id="out" aria-live="polite"></div>
+<footer><span data-t="credit"></span> <a href="https://transitous.org/sources/">Transitous</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></footer></main>
+</div>
+<script type="module">
+import { findOptions, MIN } from './planner.js';
+import * as demo from './demo.js';
+
+const T = {
+ en: { from:'Starting from', home:'Home', depart:'Leave at', shopTime:'Shopping, min', brands:'Shops I like', go:'Find my stop', locate:'Use my location', other:'Deutsch',
+  demo:'Demo: Musterstadt, its shops and its timetable are made up. Real addresses work once the server runs.', busy:'Checking connections…', first:'Enter where you are and where you live.',
+  lead:(s,v)=>`${s} at ${v}`, near:s=>`${s} near home`, startNear:s=>`${s} before you set off`,
+  sum:(e,d,m)=>`Home at ${e}. ${d ? `That is ${d} min of detour plus` : 'No detour, just'} ${m} min of shopping.`,
+  trip:'Your trip', all:'Compare shops', detour:d=>d?`${d} min detour`:'no detour', homeAt:e=>`home ${e}`, straight:e=>`Without shopping you would be home at ${e}.`,
+  walk:(m,to)=>`Walk ${m} min to ${to}`, to:'towards', off:s=>`Get off at ${s}`, shop:m=>`Shop for ${m} min`, atHome:'Home', unknown:'Opening hours unknown, check first', map:'Show on map', walkFrom:m=>`${m} min walk from`,
+  none:'No shop fits this trip', closed:n=>`${n} on the way would be closed when you get there.`, noneText:'There is no matching discounter within walking distance of your stops.', noRoute:'No connection found', noRouteText:'Try another time or address.',
+  err:{ limit:'Today’s limit for timetable requests is used up. Try again tomorrow.', upstream:'The timetable service is not answering. Try again in a minute.', stores:'The store search is not answering. Try again in a minute.', place:'That address was not found in Germany. Pick one from the list.', geo:'Your location is not available. Type an address instead.', x:'That did not work. Check your entries and try again.' }, credit:'Data:' },
+ de: { from:'Start', home:'Zuhause', depart:'Abfahrt ab', shopTime:'Einkauf, Min.', brands:'Meine Märkte', go:'Halt finden', locate:'Meinen Standort nutzen', other:'English',
+  demo:'Demo: Musterstadt, Märkte und Fahrplan sind erfunden. Echte Adressen gehen, sobald der Server läuft.', busy:'Verbindungen werden geprüft…', first:'Gib ein, wo du bist und wo du wohnst.',
+  lead:(s,v)=>`${s} an der Haltestelle ${v}`, near:s=>`${s} nahe Zuhause`, startNear:s=>`${s} vor der Abfahrt`,
+  sum:(e,d,m)=>`Zuhause um ${e}. ${d ? `Das sind ${d} Min. Umweg plus` : 'Kein Umweg, nur'} ${m} Min. Einkauf.`,
+  trip:'Dein Weg', all:'Märkte vergleichen', detour:d=>d?`${d} Min. Umweg`:'kein Umweg', homeAt:e=>`daheim ${e}`, straight:e=>`Ohne Einkauf wärst du um ${e} zuhause.`,
+  walk:(m,to)=>`${m} Min. zu Fuß: ${to}`, to:'Richtung', off:s=>`Aussteigen: ${s}`, shop:m=>`${m} Min. einkaufen`, atHome:'Zuhause', unknown:'Öffnungszeiten unbekannt, bitte vorher prüfen', map:'Auf der Karte zeigen', walkFrom:m=>`${m} Min. zu Fuß ab`,
+  none:'Kein Markt passt zu diesem Weg', closed:n=>`${n} auf dem Weg wären bei deiner Ankunft geschlossen.`, noneText:'In Laufnähe deiner Haltestellen gibt es keinen passenden Discounter.', noRoute:'Keine Verbindung gefunden', noRouteText:'Versuche eine andere Zeit oder Adresse.',
+  err:{ limit:'Das Tageslimit für Fahrplananfragen ist erreicht. Versuche es morgen wieder.', upstream:'Der Fahrplandienst antwortet nicht. Versuche es gleich noch einmal.', stores:'Die Marktsuche antwortet nicht. Versuche es gleich noch einmal.', place:'Diese Adresse wurde in Deutschland nicht gefunden. Wähle eine aus der Liste.', geo:'Dein Standort ist nicht verfügbar. Gib eine Adresse ein.', x:'Das hat nicht geklappt. Prüfe deine Eingaben.' }, credit:'Daten:' },
+};
+const BRANDS = ['ALDI', 'Lidl', 'Netto', 'NORMA', 'PENNY'];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const clock = t => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+const local = d => new Date(d - d.getTimezoneOffset() * MIN).toISOString().slice(0, 16);
+const mins = s => Math.max(1, Math.round((s.end - s.start) / MIN));
+
+let isDemo = true, view = { kind: 'first' }, pick = 0, run = 0;
+const chosen = { origin: null, home: null };
+let lang = navigator.language?.startsWith('de') ? 'de' : 'en';
+const t = () => T[lang];
+const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const save = () => { try { localStorage.setItem(isDemo ? 'hk-demo' : 'hk-live', JSON.stringify({ ...chosen, lang, shop: $('shop').value, brands: brands() })); } catch { /* optional */ } };
+const brands = () => [...$('brands').querySelectorAll('input:checked')].map(i => i.value);
+
+async function post(path, data) {
+  const r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error);
+  return j;
+}
+const search = text => isDemo ? Promise.resolve(demo.places.filter(p => p.name.toLowerCase().includes(text.toLowerCase()))) : post('geocode', { text });
+const options = q => isDemo
+  ? findOptions({ ...q, stores: demo.stores.filter(s => q.brands.includes(s.brand)), plan: demo.plan, isOpen: demo.isOpen })
+  : post('options', q);
+
+function texts() {
+  document.documentElement.lang = lang;
+  for (const e of document.querySelectorAll('[data-t]')) e.textContent = t()[e.dataset.t];
+  $('lang').textContent = t().other;
+  $('mode').textContent = t().demo;
+}
+
+const heading = o => o.kind === 'home' || o.kind === 'last' ? t().near(o.store.name) : o.kind === 'start' ? t().startNear(o.store.name) : t().lead(o.store.name, o.via);
+
+function trip(steps) {
+  const place = n => n === chosen.home?.name ? t().atHome : n;
+  const rows = steps.map(s => {
+    const [title, detail] = s.type === 'shop' ? [s.to, t().shop(mins(s))]
+      : s.type === 'walk' ? [place(s.from), t().walk(mins(s), place(s.to))]
+      : [s.from, null];
+    const ride = s.type === 'ride' ? `<span class="badge">${esc(s.name)}</span> ${s.headsign ? esc(t().to + ' ' + s.headsign) + '. ' : ''}${esc(t().off(s.to))}` : esc(detail);
+    // The walk home starts at the shop, which already has its own row
+    return { cls: s.type, time: s.start, title, html: ride, from: s.from };
+  });
+  return `<ol class="trip">${rows.map(r => `<li class="${r.cls}"><time>${clock(r.time)}</time><span class="rail"></span><div><b>${esc(r.title)}</b><span class="d">${r.html}</span></div></li>`).join('')}
+  <li class="end"><time>${clock(steps.at(-1).end)}</time><span class="rail"></span><b>${t().atHome}</b></li></ol>`;
+}
+
+function draw() {
+  const L = t(), out = $('out');
+  if (view.kind !== 'result') {
+    const msg = { first: L.first, busy: L.busy }[view.kind] ?? L.err[view.code] ?? L.err.x;
+    out.innerHTML = `<div class="lead"><p>${esc(msg)}</p></div>`;
+    return;
+  }
+  const { baseline, options: list, closed } = view.data;
+  if (!baseline) { out.innerHTML = `<div class="lead"><h2>${L.noRoute}</h2><p>${L.noRouteText}</p></div>`; return; }
+  if (!list.length) {
+    out.innerHTML = `<div class="lead"><h2>${L.none}</h2><p>${closed ? L.closed(closed) : L.noneText} ${L.straight(clock(baseline.end))}</p></div><div class="cols"><div><h3>${L.trip}</h3>${trip(baseline.steps)}</div></div>`;
+    return;
+  }
+  const o = list[pick], shopMin = Math.round((o.leave - o.arrive) / MIN);
+  out.innerHTML = `<div class="lead"><h2>${esc(heading(o))}</h2><p>${L.sum(clock(o.end), o.detour, shopMin)}</p></div>
+  <div class="cols"><section><h3>${L.trip}</h3>${trip(o.steps)}</section>
+  <section><h3>${L.all}</h3><ul class="opts">${list.map((x, i) => `<li><button type="button" data-i="${i}" aria-pressed="${i === pick}"><b>${esc(x.store.name)}</b><b class="r">${L.detour(x.detour)}</b><small>${esc(x.store.address || '')}${x.store.address ? '<br>' : ''}${L.walkFrom(x.walk)} ${esc(x.kind === 'home' ? L.atHome : x.via)}${x.hoursKnown ? '' : '<br>' + L.unknown}</small><small class="r">${L.homeAt(clock(x.end))}</small></button></li>`).join('')}</ul>
+  <p class="straight">${L.straight(clock(baseline.end))}</p>${isDemo ? '' : `<p><a href="https://www.openstreetmap.org/?mlat=${Number(o.store.lat)}&mlon=${Number(o.store.lon)}#map=17/${Number(o.store.lat)}/${Number(o.store.lon)}">${L.map}</a></p>`}</section></div>`;
+}
+$('out').addEventListener('click', e => {
+  const b = e.target.closest('[data-i]');
+  if (!b) return;
+  pick = Number(b.dataset.i); draw();
+  $('out').querySelector(`[data-i="${pick}"]`).focus({ preventScroll: true });
+});
+
+async function submit() {
+  const id = ++run;
+  view = { kind: 'busy' }; $('go').disabled = true; draw();
+  try {
+    for (const f of ['origin', 'home']) {
+      if (chosen[f]) continue;
+      const text = $(f).value.trim();
+      const hit = text.length >= 3 ? (await search(text))[0] : null;
+      if (!hit) throw new Error('place');
+      chosen[f] = hit; $(f).value = hit.name;
+    }
+    const depart = $('depart').value ? new Date($('depart').value).getTime() : Date.now();
+    const data = await options({ ...chosen, depart, shopMin: Number($('shop').value), brands: brands() });
+    if (id !== run) return;
+    save(); pick = 0; view = { kind: 'result', data };
+  } catch (e) {
+    if (id !== run) return;
+    view = { kind: 'error', code: e.message };
+  }
+  $('go').disabled = false; draw();
+}
+$('form').addEventListener('submit', async e => {
+  e.preventDefault(); await submit();
+  if (innerWidth < 880) $('out').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+});
+
+for (const f of ['origin', 'home']) {
+  const input = $(f), list = $(f + '-list');
+  let hits = [], at = -1, timer, seq = 0;
+  const show = () => {
+    list.hidden = !hits.length; input.setAttribute('aria-expanded', !list.hidden);
+    list.replaceChildren(...hits.map((h, i) => {
+      const li = document.createElement('li');
+      li.role = 'option'; li.id = `${f}-${i}`; li.textContent = h.name; li.ariaSelected = i === at;
+      li.onpointerdown = e => { e.preventDefault(); take(h); };
+      return li;
+    }));
+    at >= 0 ? input.setAttribute('aria-activedescendant', `${f}-${at}`) : input.removeAttribute('aria-activedescendant');
+  };
+  const close = () => { seq++; clearTimeout(timer); hits = []; at = -1; show(); };
+  const take = h => { chosen[f] = h; input.value = h.name; close(); };
+  const look = (text, wait) => {
+    clearTimeout(timer); const n = ++seq;
+    timer = setTimeout(async () => { const r = await search(text).catch(() => []); if (n === seq) { hits = r; at = -1; show(); } }, wait);
+  };
+  input.addEventListener('input', () => {
+    chosen[f] = null; const v = input.value.trim();
+    isDemo ? look(v, 0) : v.length >= 3 ? look(v, 350) : close();
+  });
+  input.addEventListener('focus', () => { input.select(); if (isDemo) look('', 0); });
+  input.addEventListener('blur', close);
+  input.addEventListener('keydown', e => {
+    if (!hits.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length; show(); }
+    else if (e.key === 'Enter' && at >= 0) { e.preventDefault(); take(hits[at]); }
+    else if (e.key === 'Escape') close();
+  });
+}
+$('locate').addEventListener('click', () => navigator.geolocation.getCurrentPosition(
+  p => { const c = p.coords; chosen.origin = { name: lang === 'de' ? 'Mein Standort' : 'My location', lat: c.latitude, lon: c.longitude }; $('origin').value = chosen.origin.name; },
+  () => { view = { kind: 'error', code: 'geo' }; draw(); }, { enableHighAccuracy: true, timeout: 10000 }));
+$('lang').addEventListener('click', () => { lang = lang === 'de' ? 'en' : 'de'; texts(); draw(); save(); });
+
+try { isDemo = new URLSearchParams(location.search).has('demo') || !(await (await fetch('/api/health')).json()).ok; } catch { isDemo = true; }
+const old = load(isDemo ? 'hk-demo' : 'hk-live');
+if (T[old?.lang]) lang = old.lang;
+$('brands').innerHTML = BRANDS.map(b => `<label><input type="checkbox" value="${b}" ${!old?.brands?.length || old.brands.includes(b) ? 'checked' : ''}><span>${b}</span></label>`).join('');
+if (old?.shop) $('shop').value = old.shop;
+chosen.origin = old?.origin ?? (isDemo ? demo.places[0] : null);
+chosen.home = old?.home ?? (isDemo ? demo.places[1] : null);
+for (const f of ['origin', 'home']) $(f).value = chosen[f]?.name ?? '';
+const start = new Date();
+if (isDemo) { start.setHours(17, 10); start.setDate(start.getDate() + 1); if (start.getDay() === 0) start.setDate(start.getDate() + 1); }
+$('depart').value = local(start);
+$('mode').hidden = !isDemo; $('locate').hidden = isDemo || !navigator.geolocation;
+texts(); draw();
+if (isDemo) submit();
+</script></body></html>

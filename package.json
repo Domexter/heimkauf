@@ -1,0 +1,23 @@
+{
+  "name": "heimkauf",
+  "version": "0.1.0",
+  "description": "Finds the discounter with the smallest detour on your way home by bus or train in Germany",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "stores": "node --env-file-if-exists=.env stores.js",
+    "test": "node --test",
+    "phone": "node phone/build.js"
+  },
+  "dependencies": {
+    "opening_hours": "3.16.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
